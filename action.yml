@@ -1,0 +1,108 @@
+name: "TODO Dungeon"
+description: "Turn TODO/FIXME/HACK comments into monsters that level up with age. Draws a pixel-art boss board and can gate CI on ancient tech debt."
+author: "Bishesh Joshi"
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  path:
+    description: "Folder to scan"
+    default: "."
+  svg:
+    description: "Where to write the SVG boss board. Empty to skip."
+    default: ".github/todo-dungeon.svg"
+  readme:
+    description: "README to put the board in (between <!-- TODO-DUNGEON:START --> and END markers). Empty to skip."
+    default: ""
+  summary:
+    description: "Add the board to the job summary"
+    default: "true"
+  max-level:
+    description: "Fail when any monster is above this level. Empty to never fail."
+    default: ""
+  max-monsters:
+    description: "Fail when there are more monsters than this. Empty to never fail."
+    default: ""
+  ignore:
+    description: "Globs to skip, one per line"
+    default: ""
+  tags:
+    description: "Comma separated tags to hunt, e.g. TODO,FIXME"
+    default: ""
+  commit:
+    description: "Commit the SVG/README back to the branch (needs contents: write)"
+    default: "false"
+  commit-message:
+    description: "Message for the commit"
+    default: "chore: update TODO Dungeon board ⚔"
+
+outputs:
+  monsters:
+    description: "Number of monsters found"
+    value: ${{ steps.scan.outputs.monsters }}
+  levels:
+    description: "Sum of all monster levels"
+    value: ${{ steps.scan.outputs.levels }}
+  threat:
+    description: "Threat title, e.g. Haunted Keep"
+    value: ${{ steps.scan.outputs.threat }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        TD_CLI: ${{ github.action_path }}/dist/cli.js
+        TD_PATH: ${{ inputs.path }}
+        TD_SVG: ${{ inputs.svg }}
+        TD_README: ${{ inputs.readme }}
+        TD_SUMMARY: ${{ inputs.summary }}
+        TD_MAX_LEVEL: ${{ inputs.max-level }}
+        TD_MAX_MONSTERS: ${{ inputs.max-monsters }}
+        TD_IGNORE: ${{ inputs.ignore }}
+        TD_TAGS: ${{ inputs.tags }}
+      run: |
+        if [ "$(git -C "$TD_PATH" rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
+          echo "::warning::Shallow clone detected, so every monster looks newborn. Use actions/checkout with fetch-depth: 0."
+        fi
+        args=("$TD_PATH" --json "$RUNNER_TEMP/todo-dungeon.json")
+        [ -n "$TD_SVG" ] && args+=(--svg "$TD_SVG")
+        [ -n "$TD_README" ] && args+=(--readme "$TD_README")
+        [ "$TD_SUMMARY" = "true" ] && args+=(--markdown "$GITHUB_STEP_SUMMARY")
+        [ -n "$TD_MAX_LEVEL" ] && args+=(--max-level "$TD_MAX_LEVEL")
+        [ -n "$TD_MAX_MONSTERS" ] && args+=(--max-monsters "$TD_MAX_MONSTERS")
+        [ -n "$TD_TAGS" ] && args+=(--tags "$TD_TAGS")
+        while IFS= read -r g; do [ -n "$g" ] && args+=(--ignore "$g"); done <<< "$TD_IGNORE"
+        status=0
+        FORCE_COLOR=1 node "$TD_CLI" "${args[@]}" || status=$?
+        node -e '
+          const d = require(process.argv[1]);
+          const fs = require("fs");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            `monsters=${d.totals.monsters}\nlevels=${d.totals.levels}\nthreat=${d.threat.title}\n`);
+        ' "$RUNNER_TEMP/todo-dungeon.json"
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+
+    - if: ${{ inputs.commit == 'true' }}
+      shell: bash
+      env:
+        TD_SVG: ${{ inputs.svg }}
+        TD_README: ${{ inputs.readme }}
+        TD_MSG: ${{ inputs.commit-message }}
+      run: |
+        files=()
+        [ -n "$TD_SVG" ] && files+=("$TD_SVG")
+        [ -n "$TD_README" ] && files+=("$TD_README")
+        [ ${#files[@]} -eq 0 ] && exit 0
+        git add -- "${files[@]}"
+        if git diff --cached --quiet; then echo "Board unchanged."; exit 0; fi
+        git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "$TD_MSG"
+        git push
+
+    - if: ${{ steps.scan.outputs.status != '0' }}
+      shell: bash
+      run: |
+        echo "::error::The dungeon broke your limits. See the log above for the monsters to slay."
+        exit 1

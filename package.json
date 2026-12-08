@@ -1,0 +1,22 @@
+{
+  "name": "todo-dungeon",
+  "version": "0.1.0",
+  "description": "Turn your repo's TODOs and FIXMEs into a dungeon of monsters that level up as they age. CLI, pixel-art SVG boss board and GitHub Action.",
+  "type": "module",
+  "bin": { "todo-dungeon": "dist/cli.js" },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "dungeon": "node dist/cli.js"
+  },
+  "keywords": ["todo", "fixme", "tech-debt", "git", "cli", "github-action", "rpg", "gamification", "code-quality"],
+  "license": "MIT",
+  "author": "Bishesh Joshi",
+  "repository": { "type": "git", "url": "git+https://github.com/BisheshJoshi/TODO-Dungeon.git" },
+  "homepage": "https://github.com/BisheshJoshi/TODO-Dungeon#readme",
+  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" }
+}
